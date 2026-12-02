@@ -1,4 +1,4 @@
-# Build Porta v0.1.9
+# Build Porta v0.2.0
 
 Run these commands on an Apple silicon Mac from the repository root. The Mac host uses AppKit, CoreGraphics, ScreenCaptureKit, VideoToolbox, Network, IOKit and CryptoKit. The Android receiver uses the Android framework, MediaCodec, Android Keystore and Kotlin's standard library. The two binaries communicate over a serial-scoped ADB reverse connection.
 
@@ -28,6 +28,7 @@ export PATH="$ANDROID_HOME/platform-tools:$PATH"
 ```sh
 bash scripts/build-host.sh
 bash scripts/build-android.sh
+bash tests/run.sh
 bash scripts/package.sh
 cd dist
 shasum -a 256 -c SHA256SUMS
@@ -51,4 +52,4 @@ The release files are **Porta-Setup.zip**, **Porta-Host-macOS.zip**, **Porta-Dis
 
 Porta Host listens on `127.0.0.1:43872`. Setup records one USB serial, the path to adb and the tablet's public verification key in a per-user plist. The host restores the matching reverse port for that tablet. The private key stays in Android Keystore and signs a fresh host challenge before capture starts. ADB debugging grants broader device access, so authorize only computers you trust. No Mac password is stored.
 
-With a physical monitor attached, the encoder preserves the source aspect ratio and scales down to fit within 1920 × 1200. With the monitor disconnected, the host requests a 1920 × 1200 virtual primary at 60 Hz for the current user session. The receiver tries hardware HEVC and falls back to H.264. Releasing the virtual display or reconnecting a physical monitor ends the current stream and lets the foreground receiver reconnect. [Source review and licenses](SOURCE-REVIEW.md)
+With a physical monitor attached, Mirror preserves the source aspect ratio and scales down to fit within 1920 × 1200. Extend creates a separate 1920 × 1200 display with its own stable identity and captures its display ID. Desktop arrangement is managed by macOS. With the monitor disconnected, the host requests a 1920 × 1200 virtual primary at 60 Hz for the current user session. The receiver tries hardware HEVC and falls back to H.264. The active session owns its virtual display. Changing desk mode or moving between a physical-monitor setup and travel mode ends the stream and lets the foreground receiver reconnect. After a lock, a paired receiver can receive five-byte status records in place of the initial video configuration. Status records use codec zero, width zero and a final field of 1 (locked) or 2 (inactive). The receiver acknowledges each record with control byte 3. The host sends the normal video configuration once the session becomes available. [Source review and licenses](SOURCE-REVIEW.md)

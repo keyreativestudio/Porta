@@ -14,7 +14,7 @@ if CommandLine.arguments.contains("--authorize") {
     exit(granted ? 0 : 1)
 }
 if CommandLine.arguments.contains("--status") {
-    print("capture=\(CGPreflightScreenCaptureAccess()) main=\(CGMainDisplayID()) physical=\(String(describing: try Displays.physicalMain())) locked=\(Session.locked)")
+    print("capture=\(CGPreflightScreenCaptureAccess()) main=\(CGMainDisplayID()) physical=\(String(describing: try Displays.physicalMain())) session=\(DesktopAccess.current) tabletMode=\(TabletMode.saved().rawValue)")
     exit(0)
 }
 if !CommandLine.arguments.contains("--serve") {
@@ -37,14 +37,17 @@ params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: 43872)
 let listener = try NWListener(using: params)
 var sessions = [ObjectIdentifier: Session]()
 weak var active: Session?
-let statusMenu = StatusMenu { active?.displayStatus ?? usbStatus }
+let statusMenu = StatusMenu(status: { active?.displayStatus ?? usbStatus }, modeChanged: { active?.modeChanged() })
 listener.newConnectionHandler = { conn in
     guard sessions.count < 8 else { conn.cancel(); return }
     let session = Session(conn, key: key, accept: { candidate in
         active?.close()
         active = candidate
         return true
-    }, closed: { s in sessions.removeValue(forKey: ObjectIdentifier(s)) })
+    }, closed: { s in
+        if active === s { active = nil }
+        sessions.removeValue(forKey: ObjectIdentifier(s))
+    })
     sessions[ObjectIdentifier(session)] = session
     session.start()
 }
@@ -53,11 +56,10 @@ listener.stateUpdateHandler = { state in
     if case .ready = state { Log.info("Listening on 127.0.0.1:43872. Screen Recording=\(CGPreflightScreenCaptureAccess())") }
 }
 let center = NSWorkspace.shared.notificationCenter
-for event in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
-    center.addObserver(forName: event, object: nil, queue: .main) { _ in active?.close() }
-}
+center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in active?.close() }
+center.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { _ in active?.sessionResigned() }
 DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.screenIsLocked"),
-    object: nil, queue: .main) { _ in active?.close() }
+    object: nil, queue: .main) { _ in active?.sessionResigned() }
 bridge.start()
 listener.start(queue: .main)
 app.run()

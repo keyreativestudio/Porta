@@ -116,13 +116,16 @@ class Receiver : Activity(), SurfaceHolder.Callback {
             val choice = if (!preferAvc && DeviceCaps.decoders().containsKey(1)) 1 else 2
             val sig = Identity.sign(challenge + choice.toByte())
             output.write(byteArrayOf(choice.toByte(),sig.size.toByte()) + sig)
-            val cfg = StreamConfig(input.readUnsignedByte(),input.readUnsignedShort(),input.readUnsignedShort())
-            require(cfg.codec in 1..2 && cfg.width in 2..1920 && cfg.height in 2..1200)
+            val cfg = readVideoConfiguration(input) { message ->
+                ui { waiting(message) }
+                output.write(3)
+            }
             ui { videoWidth=cfg.width; videoHeight=cfg.height; fit() }
             fun control(n: Int) {
                 synchronized(output) { try { output.write(n) } catch (_: IOException) { runCatching { client.close() } } }
             }
             val presented = AtomicBoolean()
+            val decoderActive = AtomicBoolean(true)
             val decoder = VideoDecoder(surface, object : VideoDecoder.Listener {
                 override fun onAck(streamId: Long, frameId: Long, decodeUs: Long, rendered: Boolean, hostPtsUs: Long) {
                     control(1)
@@ -132,7 +135,13 @@ class Receiver : Activity(), SurfaceHolder.Callback {
                 override fun onPresented() {
                     if (presented.compareAndSet(false,true)) {
                         Elog.i("Connected: first frame presented ${cfg.width}x${cfg.height}")
-                        ui { panel.visibility=View.GONE; label.text="Connected"; fullscreen() }
+                        ui {
+                            if (decoderActive.get()) {
+                                panel.visibility = View.GONE
+                                label.text = "Connected"
+                                fullscreen()
+                            }
+                        }
                     }
                 }
                 override fun onDecoderStarted(name: String, config: StreamConfig) {}
@@ -155,7 +164,11 @@ class Receiver : Activity(), SurfaceHolder.Callback {
                     decoder.onFrame(VideoFrame(++sequence,bytes,header<0),System.nanoTime())
                     hadFrames = presented.get()
                 }
-            } finally { decoder.release() }
+            } finally {
+                decoderActive.set(false)
+                ui { waiting("Reconnecting") }
+                decoder.release()
+            }
         }
     }
 }

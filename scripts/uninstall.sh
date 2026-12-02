@@ -4,6 +4,7 @@ label=com.keyreative.porta.host
 domain="gui/$(id -u)"
 config="$HOME/Library/Application Support/Porta/pairing.plist"
 if launchctl print "$domain/$label" >/dev/null 2>&1; then launchctl bootout "$domain/$label"; fi
+if defaults read "$label" tabletMode >/dev/null 2>&1; then defaults delete "$label" tabletMode; fi
 rm -f "$HOME/Library/LaunchAgents/$label.plist"
 app="$HOME/Applications/Porta Host.app"
 if [[ -d "$app" && "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Contents/Info.plist")" == "$label" ]]; then rm -rf "$app"; fi

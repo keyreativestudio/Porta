@@ -8,6 +8,8 @@ If the tablet goes black and you cannot see which screen has focus, reconnect a 
 | Waiting for display service | Check that the Mac user has logged in, the app is in the foreground on the tablet, and the reverse mapping below exists. Tap **Reconnect**. |
 | Screen Recording permission required | In the Mac's Privacy & Security settings, enable **Porta Host** for screen recording. After a rebuild, remove a stale entry and add `~/Applications/Porta Host.app` again. Restart the loaded agent using the command below. |
 | Picture never returns after headless boot | Use the physical monitor for authentication or permission prompts. With that monitor connected, make it the main display in System Settings → Displays if needed. |
+| Mac is locked | Unlock on the Mac with the paired keyboard or Touch ID. Leave the tablet app open to receive the resumed stream. Both apps need v0.2.0 for a confirmed lock status. |
+| Tablet shows the same windows as the monitor | Select **Porta Host → Tablet Mode → Extend**. Check for **Porta Display** in macOS Displays settings and drag a window onto it. |
 | New tablet, Android app reinstalled, or adb moved | Connect the intended tablet and rerun **Install.command** from the full setup ZIP. It enrolls the current device key and records the current adb path. |
 
 ## Inspect the connection

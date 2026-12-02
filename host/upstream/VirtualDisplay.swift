@@ -62,13 +62,14 @@ public final class VirtualDisplay {
         let opts = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
         let deadline = Date().addingTimeInterval(3)
         var target: CGDisplayMode?
-        while Date() < deadline {
+        while !Task.isCancelled && Date() < deadline {
             if let cur = CGDisplayCopyDisplayMode(displayID), matches(cur, pointsW, pointsH, pixelW, pixelH) { return true }
             let modes = (CGDisplayCopyAllDisplayModes(displayID, opts) as? [CGDisplayMode]) ?? []
             target = modes.first { $0.isUsableForDesktopGUI() && matches($0, pointsW, pointsH, pixelW, pixelH) }
             if target != nil { break }
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
+        guard !Task.isCancelled else { return false }
         guard let target else {
             let offered = ((CGDisplayCopyAllDisplayModes(displayID, opts) as? [CGDisplayMode]) ?? [])
                 .filter { $0.isUsableForDesktopGUI() }.map { "\($0.width)x\($0.height)@\($0.pixelWidth)x\($0.pixelHeight)" }
@@ -79,7 +80,7 @@ public final class VirtualDisplay {
         guard CGBeginDisplayConfiguration(&config) == .success else { return false }
         CGConfigureDisplayWithDisplayMode(config, displayID, target, nil)
         guard CGCompleteDisplayConfiguration(config, .forSession) == .success else { return false }
-        while Date() < deadline {
+        while !Task.isCancelled && Date() < deadline {
             if let cur = CGDisplayCopyDisplayMode(displayID), matches(cur, pointsW, pointsH, pixelW, pixelH) { return true }
             try? await Task.sleep(nanoseconds: 50_000_000)
         }

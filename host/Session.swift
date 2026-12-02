@@ -13,13 +13,16 @@ final class Session {
     private let nonce = Data((0..<32).map { _ in UInt8.random(in: 0...255) })
     private(set) var authenticated = false
     var displayStatus: String? {
-        guard frameCount > 0, let encoder else { return nil }
-        let mode = travelDisplay == nil ? "Desktop" : "Travel"
-        return "\(mode) · \(encoder.width) × \(encoder.height)"
+        if let waiting { return waiting == .locked ? "Mac is locked" : "Mac session inactive" }
+        guard frameCount > 0, let encoder, let plan else { return nil }
+        return "\(plan.title) · \(encoder.width) × \(encoder.height)"
     }
     private var closed = false
     private var source: CGDirectDisplayID = 0
-    private var travelDisplay: VirtualDisplay?
+    private var virtualDisplay: VirtualDisplay?
+    private var plan: DisplayPlan?
+    private var waiting: DesktopAccess?
+    private var setup: Task<Void, Never>?
     private var encoder: VideoEncoder?
     private var capture: ScreenCapturer?
     private var latest: CVPixelBuffer?
@@ -76,27 +79,43 @@ final class Session {
                       self.key.isValidSignature(signature, for: Data("KD01".utf8) + self.nonce + Data([choice])),
                       self.onAuthenticated(self) else { self?.close(); return }
                 self.authenticated = true
-                guard CGPreflightScreenCaptureAccess(), !Self.locked else { self.close(); return }
-                Task { @MainActor in
-                    do { try await self.configure(codec) } catch { Log.error("Session setup: \(error)"); self.close() }
+                self.readControl()
+                self.setup = Task { @MainActor in
+                    do {
+                        try await DesktopAccess.waitForDesktop { access, packet in
+                            if ProcessInfo.processInfo.systemUptime - self.lastPeer > 12 { self.close(); return }
+                            self.waiting = access
+                            self.send(packet)
+                        }
+                        self.waiting = nil
+                        guard CGPreflightScreenCaptureAccess() else { self.close(); return }
+                        try await self.configure(codec)
+                    } catch is CancellationError {
+                        return
+                    } catch { Log.error("Session setup: \(error)"); self.close() }
                 }
             }
         }
     }
-    static var locked: Bool {
-        let d = CGSessionCopyCurrentDictionary() as? [String: Any]
-        return d == nil || d?["CGSSessionScreenIsLocked"] as? Bool == true || d?["kCGSessionOnConsoleKey"] as? Bool == false
+    func modeChanged() {
+        // A headless desktop and an authenticated lock wait ignore the desk preference.
+        if plan != nil && plan != .travel { close() }
+    }
+    func sessionResigned() {
+        if waiting == nil { close() }
     }
 
     @MainActor private func configure(_ requested: Codec) async throws {
         guard !closed else { return }
-        if let physical = try Displays.physicalMain() { source = physical }
-        else {
-            let vd = try await Displays.travel()
-            guard !closed else { return }
-            source = vd.displayID
-            travelDisplay = vd
+        let selected = DisplayPlan(mode: TabletMode.saved(), physical: try Displays.physicalMain())
+        plan = selected
+        switch selected {
+        case .mirror(let physical): source = physical
+        case .extend: virtualDisplay = try await Displays.extended()
+        case .travel: virtualDisplay = try await Displays.travel()
         }
+        guard !closed, DesktopAccess.current == .available else { close(); return }
+        if let virtualDisplay { source = virtualDisplay.displayID }
         guard let mode = CGDisplayCopyDisplayMode(source) else { throw HostError("No source mode") }
         let scale = min(1, 1920.0/Double(mode.pixelWidth), 1200.0/Double(mode.pixelHeight))
         let w = max(2, Int(Double(mode.pixelWidth)*scale)/2*2), h = max(2, Int(Double(mode.pixelHeight)*scale)/2*2)
@@ -109,7 +128,7 @@ final class Session {
         if encoder == nil { encoder = try make(.h264) }
         guard let enc = encoder else { throw HostError("VideoToolbox unavailable") }
         send(Data([enc.codec.rawValue, UInt8(w >> 8), UInt8(w & 255), UInt8(h >> 8), UInt8(h & 255)]))
-        Log.info("Capture display=\(source) primary=\(CGMainDisplayID()) travel=\(travelDisplay != nil) \(w)x\(h) codec=\(enc.codec) hardware=\(enc.isHardware)")
+        Log.info("Capture display=\(source) primary=\(CGMainDisplayID()) mode=\(selected.title) \(w)x\(h) codec=\(enc.codec) hardware=\(enc.isHardware)")
         let cap = ScreenCapturer(settings: .init(source: .display(source), width: w, height: h, fps: 60,
                                                   showsCursor: true, captureAudio: false),
             onVideo: { [weak self] pb, _ in DispatchQueue.main.async { self?.received(pb) } },
@@ -121,7 +140,6 @@ final class Session {
         } }
         IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
               IOPMAssertionLevel(kIOPMAssertionLevelOn), "Porta USB session" as CFString, &assertion)
-        readControl()
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now()+0.15, repeating: 0.15)
         timer.setEventHandler { [weak self] in self?.tick() }
@@ -131,11 +149,12 @@ final class Session {
 
     private func tick() {
         let now = ProcessInfo.processInfo.systemUptime
-        if now-lastPeer > 12 || Self.locked { close(); return }
+        if now-lastPeer > 12 || DesktopAccess.current != .available { close(); return }
         if now-lastHeartbeat > 2 {
             do {
-                let physical = try Displays.physicalMain()
-                if (travelDisplay == nil ? physical != source : physical != nil || CGMainDisplayID() != source) {
+                let desired = DisplayPlan(mode: TabletMode.saved(), physical: try Displays.physicalMain())
+                if desired != plan || (desired == .travel && CGMainDisplayID() != source) ||
+                    (desired == .extend && !Displays.isSecondary(source)) {
                     close(); return
                 }
             } catch { close(); return }
@@ -183,9 +202,9 @@ final class Session {
     }
     func close() {
         guard !closed else { return }
-        closed = true; timer?.cancel(); socket.cancel()
+        closed = true; setup?.cancel(); setup = nil; timer?.cancel(); socket.cancel()
         capture?.stop(); capture = nil; encoder = nil; latest = nil
-        travelDisplay = nil
+        virtualDisplay = nil
         if assertion != 0 { IOPMAssertionRelease(assertion) }
         if authenticated { Log.info("Session closed after \(frameCount) encoded frames") }
         onClosed(self)
