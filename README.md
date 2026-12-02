@@ -12,14 +12,14 @@ On the tested M4 Mac mini and Lenovo Tab 6, the desktop appeared after blind Fil
 
 ## Download
 
-For a local v0.2.0 build, extract `dist/Porta-Setup.zip`. The following links are the published v0.1.9 release.
+[Version history](CHANGELOG.md)
 
 | Download | Contents |
 |---|---|
-| **[Porta Setup for Mac](https://github.com/keyreativestudio/Porta/releases/download/v0.1.9/Porta-Setup.zip)** | Start here. Includes both apps, pairing, login setup, uninstaller and guides. |
-| [Porta Display APK](https://github.com/keyreativestudio/Porta/releases/download/v0.1.9/Porta-Display.apk) | Android receiver for manual sideloading. |
-| [Porta Host for macOS](https://github.com/keyreativestudio/Porta/releases/download/v0.1.9/Porta-Host-macOS.zip) | Standalone Apple silicon app bundle. Use the setup archive for first-time pairing. |
-| [SHA-256 checksums](https://github.com/keyreativestudio/Porta/releases/download/v0.1.9/SHA256SUMS) | Run `shasum -a 256 Porta-Setup.zip` and compare the result to its entry. |
+| **[Porta Setup for Mac](https://github.com/keyreativestudio/Porta/releases/download/v0.2.0/Porta-Setup.zip)** | Start here. Includes both apps, pairing, login setup, uninstaller and guides. |
+| [Porta Display APK](https://github.com/keyreativestudio/Porta/releases/download/v0.2.0/Porta-Display.apk) | Android receiver for manual sideloading. |
+| [Porta Host for macOS](https://github.com/keyreativestudio/Porta/releases/download/v0.2.0/Porta-Host-macOS.zip) | Standalone Apple silicon app bundle. Use the setup archive for first-time pairing. |
+| [SHA-256 checksums](https://github.com/keyreativestudio/Porta/releases/download/v0.2.0/SHA256SUMS) | Run `shasum -a 256 Porta-Setup.zip` and compare the result to its entry. |
 
 ## What you need
 
