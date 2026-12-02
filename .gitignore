@@ -1,0 +1,10 @@
+.DS_Store
+._*
+dist/
+build/
+*.p12
+*.jks
+*.keystore
+*.pass
+*.der
+*.log

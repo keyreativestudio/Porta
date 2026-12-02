@@ -1,0 +1,63 @@
+import AppKit
+import CryptoKit
+import Network
+
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+Log.echoToStderr = true
+let store = FileManager.default.homeDirectoryForCurrentUser
+    .appendingPathComponent("Library/Application Support/Porta")
+if CommandLine.arguments.contains("--authorize") {
+    app.activate(ignoringOtherApps: true)
+    let granted = CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()
+    Log.info("Setup screen recording permission=\(granted)")
+    exit(granted ? 0 : 1)
+}
+if CommandLine.arguments.contains("--status") {
+    print("capture=\(CGPreflightScreenCaptureAccess()) main=\(CGMainDisplayID()) physical=\(String(describing: try Displays.physicalMain())) locked=\(Session.locked)")
+    exit(0)
+}
+if !CommandLine.arguments.contains("--serve") {
+    app.activate(ignoringOtherApps: true)
+    let alert = NSAlert()
+    alert.messageText = "Porta Host"
+    alert.informativeText = "Run the setup installer once with your tablet connected. After login, use the display icon in the menu bar to see the USB connection and streaming status."
+    alert.addButton(withTitle: "OK")
+    alert.runModal()
+    exit(0)
+}
+struct Pairing: Decodable { let adb: String; let serial: String; let publicKey: String }
+let pairing = try PropertyListDecoder().decode(Pairing.self, from: Data(contentsOf: store.appendingPathComponent("pairing.plist")))
+guard let keyData = Data(base64Encoded: pairing.publicKey) else { throw HostError("Invalid paired key. Rerun setup.") }
+let key = try P256.Signing.PublicKey(derRepresentation: keyData)
+var usbStatus = "Looking for paired tablet"
+let bridge = Bridge(adb: pairing.adb, serial: pairing.serial) { usbStatus = $0 }
+let params = NWParameters.tcp
+params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: 43872)
+let listener = try NWListener(using: params)
+var sessions = [ObjectIdentifier: Session]()
+weak var active: Session?
+let statusMenu = StatusMenu { active?.displayStatus ?? usbStatus }
+listener.newConnectionHandler = { conn in
+    guard sessions.count < 8 else { conn.cancel(); return }
+    let session = Session(conn, key: key, accept: { candidate in
+        active?.close()
+        active = candidate
+        return true
+    }, closed: { s in sessions.removeValue(forKey: ObjectIdentifier(s)) })
+    sessions[ObjectIdentifier(session)] = session
+    session.start()
+}
+listener.stateUpdateHandler = { state in
+    if case .failed(let error) = state { Log.error("Listener failed: \(error)"); exit(1) }
+    if case .ready = state { Log.info("Listening on 127.0.0.1:43872. Screen Recording=\(CGPreflightScreenCaptureAccess())") }
+}
+let center = NSWorkspace.shared.notificationCenter
+for event in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+    center.addObserver(forName: event, object: nil, queue: .main) { _ in active?.close() }
+}
+DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.screenIsLocked"),
+    object: nil, queue: .main) { _ in active?.close() }
+bridge.start()
+listener.start(queue: .main)
+app.run()

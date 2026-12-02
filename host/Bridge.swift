@@ -1,0 +1,62 @@
+import Foundation
+
+final class Bridge {
+    private let serial: String
+    private let onState: (String) -> Void
+    static let endpoint = "tcp:43872"
+    private let queue = DispatchQueue(label: "com.keyreative.porta.adb", qos: .utility)
+    private let adb: String
+    private var timer: DispatchSourceTimer?
+    private var last: String?
+    init(adb: String, serial: String, onState: @escaping (String) -> Void) {
+        self.adb = adb
+        self.serial = serial
+        self.onState = onState
+    }
+
+    // Only this serial is addressed. A hung adb invocation must not block later checks.
+    private func run(_ args: [String]) -> String? {
+        let p = Process(), pipe = Pipe()
+        p.executableURL = URL(fileURLWithPath: adb)
+        p.arguments = ["-s", serial] + args
+        p.standardOutput = pipe
+        p.standardError = FileHandle.nullDevice
+        let done = DispatchSemaphore(value: 0)
+        p.terminationHandler = { _ in done.signal() }
+        do { try p.run() } catch { return nil }
+        if done.wait(timeout: .now() + 4) == .timedOut {
+            p.terminate()
+            return nil
+        }
+        guard p.terminationStatus == 0 else { return nil }
+        return String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    func start() {
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now(), repeating: 3)
+        timer.setEventHandler { [weak self] in self?.tick() }
+        timer.resume()
+        self.timer = timer
+    }
+    private func tick() {
+        var state = "Waiting for paired tablet"
+        if let path = run(["get-devpath"]), !path.isEmpty, path != "unknown", !path.contains(":") || path.hasPrefix("usb:") {
+            let ep = Self.endpoint
+            if let mappings = run(["reverse", "--list"]) {
+                let fields = mappings.split(separator: "\n").map { $0.split(separator: " ").map(String.init) }
+                if fields.contains(where: { Array($0.suffix(2)) == [ep,ep] }) {
+                    state = "USB ready · Waiting for receiver"
+                } else if run(["reverse","--no-rebind",ep,ep]) != nil {
+                    state = "USB ready · Waiting for receiver"
+                } else { state = "USB tunnel unavailable or port in use" }
+            }
+        }
+        if state != last {
+            last = state
+            Log.info(state)
+            let message = state
+            DispatchQueue.main.async { self.onState(message) }
+        }
+    }
+}
