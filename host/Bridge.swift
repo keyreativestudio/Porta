@@ -41,7 +41,21 @@ final class Bridge {
         timer.resume()
         self.timer = timer
     }
+    func stop(completion: @escaping () -> Void) {
+        timer?.cancel()
+        queue.async { [self] in
+            let ep = Self.endpoint
+            let mappings = run(["reverse", "--list"]) ?? ""
+            if mappings.split(separator: "\n").contains(where: {
+                $0.split(separator: " ").suffix(2).map(String.init) == [ep, ep]
+            }) {
+                _ = run(["reverse", "--remove", ep])
+            }
+            DispatchQueue.main.async { completion() }
+        }
+    }
     private func tick() {
+        guard timer?.isCancelled == false else { return }
         var state = "Waiting for paired tablet"
         let transport = wireless ? "Wi-Fi" : "USB"
         let ready: Bool

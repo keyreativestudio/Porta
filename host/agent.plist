@@ -6,7 +6,7 @@
   <key>AssociatedBundleIdentifiers</key><array><string>com.keyreative.porta.host</string></array>
   <key>LimitLoadToSessionType</key><string>Aqua</string>
   <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>ThrottleInterval</key><integer>3</integer>
   <key>ProcessType</key><string>Interactive</string>
   <key>StandardErrorPath</key><string>host.log</string>

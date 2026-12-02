@@ -4,6 +4,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let menu = NSMenu()
     private let status: () -> String
+    var onQuit: (() -> Void)?
     private let modeChanged: () -> Void
 
     init(status: @escaping () -> String, modeChanged: @escaping () -> Void) {
@@ -38,6 +39,19 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Screen Recording Settings…", action: #selector(permissions), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Show Host Log", action: #selector(showLog), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit Porta Host", action: #selector(quitHost), keyEquivalent: "q").target = self
+    }
+    @objc private func quitHost() {
+        if (try? Displays.physicalMain()) == nil {
+            let alert = NSAlert()
+            alert.messageText = "Disconnect your tablet display?"
+            alert.informativeText = "Quitting will leave the Mac without a screen. Reconnect a monitor to reopen Porta Host."
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Quit Porta Host")
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+        }
+        onQuit?()
     }
     @objc private func selectMode(_ item: NSMenuItem) {
         guard let name = item.representedObject as? String, let mode = TabletMode(rawValue: name),

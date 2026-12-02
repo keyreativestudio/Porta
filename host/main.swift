@@ -18,6 +18,14 @@ if CommandLine.arguments.contains("--status") {
     exit(0)
 }
 if !CommandLine.arguments.contains("--serve") {
+    if FileManager.default.fileExists(atPath: store.appendingPathComponent("pairing.plist").path) {
+        let job = Process()
+        job.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        job.arguments = ["kickstart", "gui/\(getuid())/com.keyreative.porta.host"]
+        try job.run()
+        job.waitUntilExit()
+        if job.terminationStatus == 0 { exit(0) }
+    }
     app.activate(ignoringOtherApps: true)
     let alert = NSAlert()
     alert.messageText = "Porta Host"
@@ -38,7 +46,16 @@ let listener = try NWListener(using: params)
 var sessions = [ObjectIdentifier: Session]()
 weak var active: Session?
 let statusMenu = StatusMenu(status: { active?.displayStatus ?? usbStatus }, modeChanged: { active?.modeChanged() })
+var quitting = false
+statusMenu.onQuit = {
+    guard !quitting else { return }
+    quitting = true
+    listener.cancel()
+    for session in Array(sessions.values) { session.close() }
+    bridge.stop { exit(0) }
+}
 listener.newConnectionHandler = { conn in
+    guard !quitting else { conn.cancel(); return }
     guard sessions.count < 8 else { conn.cancel(); return }
     let session = Session(conn, key: key, accept: { candidate in
         active?.close()
