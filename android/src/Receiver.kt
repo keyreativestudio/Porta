@@ -1,7 +1,6 @@
 package com.keyreative.porta.display
 
 import android.app.Activity
-import android.content.IntentFilter
 import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
@@ -16,6 +15,7 @@ class Receiver : Activity(), SurfaceHolder.Callback {
     private lateinit var view: SurfaceView
     private lateinit var panel: LinearLayout
     private lateinit var label: TextView
+    private lateinit var reconnect: Button
     private var foreground = false
     private var worker: Link? = null
     private var videoWidth = 0
@@ -34,7 +34,8 @@ class Receiver : Activity(), SurfaceHolder.Callback {
         }
         label = TextView(this).apply { textSize = 22f; text = "Waiting for Mac"; setTextColor(Color.WHITE) }
         panel.addView(label)
-        panel.addView(Button(this).apply { text = "Reconnect"; setOnClickListener { restart() } })
+        reconnect = Button(this).apply { text = "Reconnect"; setOnClickListener { restart() } }
+        panel.addView(reconnect)
         root.addView(panel, FrameLayout.LayoutParams(-1,-1))
         setContentView(root)
         root.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> fit() }
@@ -61,7 +62,18 @@ class Receiver : Activity(), SurfaceHolder.Callback {
     }
     private fun stop() { val old = worker; worker = null; old?.cancel(); waiting("Waiting for Mac") }
     private fun restart() { stop(); start() }
-    private fun waiting(text: String) { label.text = text; panel.visibility = View.VISIBLE }
+    private fun waiting(text: String) {
+        val locked = text.startsWith("Mac is locked")
+        if (locked) {
+            panel.setBackgroundResource(resources.getIdentifier("ember_ridge", "drawable", packageName))
+        } else {
+            panel.setBackgroundColor(Color.rgb(20,25,32))
+        }
+        label.gravity = Gravity.CENTER
+        label.text = text
+        reconnect.visibility = if (locked) View.GONE else View.VISIBLE
+        panel.visibility = View.VISIBLE
+    }
     private fun fit() {
         if (videoWidth <= 0 || root.width <= 0 || root.height <= 0) return
         val factor = minOf(root.width.toDouble()/videoWidth, root.height.toDouble()/videoHeight)
@@ -69,15 +81,6 @@ class Receiver : Activity(), SurfaceHolder.Callback {
         if (view.layoutParams.width != w || view.layoutParams.height != h)
             view.layoutParams = FrameLayout.LayoutParams(w,h,Gravity.CENTER)
     }
-    private fun usbWaiting(): String {
-        val usb = registerReceiver(null, IntentFilter("android.hardware.usb.action.USB_STATE")) ?: return "Waiting for Mac"
-        return when {
-            !usb.getBooleanExtra("connected",false) -> "USB disconnected"
-            !usb.getBooleanExtra("configured", false) -> "Waiting for Mac"
-            else -> "Waiting for display service"
-        }
-    }
-
     private inner class Link(val surface: Surface) : Runnable {
         @Volatile private var running = true
         @Volatile private var socket: Socket? = null
@@ -100,7 +103,7 @@ class Receiver : Activity(), SurfaceHolder.Callback {
                     if (running && e !is ConnectException) Elog.w("USB session ended: ${e.javaClass.simpleName}")
                 } finally { runCatching { client.close() } }
                 if (!running) break
-                val state = usbWaiting()
+                val state = "Waiting for display service"
                 ui { waiting(if (hadFrames && state == "Waiting for display service") "Reconnecting" else state) }
                 if (hadFrames) backoff = 500
                 hadFrames = false

@@ -26,12 +26,12 @@ if !CommandLine.arguments.contains("--serve") {
     alert.runModal()
     exit(0)
 }
-struct Pairing: Decodable { let adb: String; let serial: String; let publicKey: String }
+struct Pairing: Decodable { let adb: String; let serial: String; let publicKey: String; let wireless: Bool? }
 let pairing = try PropertyListDecoder().decode(Pairing.self, from: Data(contentsOf: store.appendingPathComponent("pairing.plist")))
 guard let keyData = Data(base64Encoded: pairing.publicKey) else { throw HostError("Invalid paired key. Rerun setup.") }
 let key = try P256.Signing.PublicKey(derRepresentation: keyData)
 var usbStatus = "Looking for paired tablet"
-let bridge = Bridge(adb: pairing.adb, serial: pairing.serial) { usbStatus = $0 }
+let bridge = Bridge(adb: pairing.adb, serial: pairing.serial, wireless: pairing.wireless ?? false) { usbStatus = $0 }
 let params = NWParameters.tcp
 params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: 43872)
 let listener = try NWListener(using: params)

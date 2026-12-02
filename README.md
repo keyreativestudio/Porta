@@ -4,7 +4,7 @@
 
 **Your display. Anywhere.**
 
-A Keyreative Studio product · v0.2.0
+A Keyreative Studio product · v0.3.0 preview
 
 Use an Android tablet as the screen for an Apple silicon Mac over a USB data cable. At your desk, mirror the main screen or give the tablet its own 1920 × 1200 desktop. On the road, unplug the monitor and the tablet becomes the Mac's primary desktop. Your keyboard and mouse stay paired with the Mac.
 
@@ -20,6 +20,20 @@ On the tested M4 Mac mini and Lenovo Tab 6, the desktop appeared after blind Fil
 | [Porta Display APK](https://github.com/keyreativestudio/Porta/releases/download/v0.2.0/Porta-Display.apk) | Android receiver for manual sideloading. |
 | [Porta Host for macOS](https://github.com/keyreativestudio/Porta/releases/download/v0.2.0/Porta-Host-macOS.zip) | Standalone Apple silicon app bundle. Use the setup archive for first-time pairing. |
 | [SHA-256 checksums](https://github.com/keyreativestudio/Porta/releases/download/v0.2.0/SHA256SUMS) | Run `shasum -a 256 Porta-Setup.zip` and compare the result to its entry. |
+
+## Wireless preview (v0.3.0)
+
+On Android 11 or later, enable **Developer options → Wireless debugging**. Connect both devices to the same trusted Wi-Fi. Choose **Pair device with pairing code** and use the address and pairing port shown on the tablet:
+
+```sh
+adb pair ADDRESS:PAIRING_PORT
+adb devices -l
+./Install.command --wifi YOUR_ADB_TLS_SERVICE_ID
+```
+
+Enter the pairing code at the adb prompt. Select the connected service ID ending in `._adb-tls-connect._tcp`. This preview uses ADB's TLS discovery and requires working mDNS. Keep Wireless debugging enabled during use. The same Porta Display app supports Mirror and Extend. Rerun Install.command with USB attached to return to wired setup. The download table above links to the wired v0.2.0 release. [Android wireless debugging](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi)
+
+**Wallpaper credit.** Ember Ridge is original vector artwork for Porta by Keyreative Studio, distributed under the repository MIT license. It appears when the paired Mac confirms a locked session. [Wallpaper source](android/res/drawable/ember_ridge.xml)
 
 ## What you need
 

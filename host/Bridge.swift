@@ -1,6 +1,7 @@
 import Foundation
 
 final class Bridge {
+    private let wireless: Bool
     private let serial: String
     private let onState: (String) -> Void
     static let endpoint = "tcp:43872"
@@ -8,7 +9,8 @@ final class Bridge {
     private let adb: String
     private var timer: DispatchSourceTimer?
     private var last: String?
-    init(adb: String, serial: String, onState: @escaping (String) -> Void) {
+    init(adb: String, serial: String, wireless: Bool, onState: @escaping (String) -> Void) {
+        self.wireless = wireless
         self.adb = adb
         self.serial = serial
         self.onState = onState
@@ -41,15 +43,23 @@ final class Bridge {
     }
     private func tick() {
         var state = "Waiting for paired tablet"
-        if let path = run(["get-devpath"]), !path.isEmpty, path != "unknown", !path.contains(":") || path.hasPrefix("usb:") {
+        let transport = wireless ? "Wi-Fi" : "USB"
+        let ready: Bool
+        if wireless {
+            ready = serial.hasPrefix("adb-") && serial.hasSuffix("._adb-tls-connect._tcp") && run(["get-state"]) == "device"
+        } else {
+            let path = run(["get-devpath"]) ?? ""
+            ready = !path.isEmpty && path != "unknown" && (!path.contains(":") || path.hasPrefix("usb:"))
+        }
+        if ready {
             let ep = Self.endpoint
             if let mappings = run(["reverse", "--list"]) {
                 let fields = mappings.split(separator: "\n").map { $0.split(separator: " ").map(String.init) }
                 if fields.contains(where: { Array($0.suffix(2)) == [ep,ep] }) {
-                    state = "USB ready · Waiting for receiver"
+                    state = "\(transport) ready · Waiting for receiver"
                 } else if run(["reverse","--no-rebind",ep,ep]) != nil {
-                    state = "USB ready · Waiting for receiver"
-                } else { state = "USB tunnel unavailable or port in use" }
+                    state = "\(transport) ready · Waiting for receiver"
+                } else { state = "\(transport) tunnel unavailable or port in use" }
             }
         }
         if state != last {
